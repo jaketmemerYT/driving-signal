@@ -1,0 +1,148 @@
+Metadata-Version: 2.4
+Name: driving-signal
+Version: 0.1.0
+Summary: TrailSignal RF route replay and detector comparison bench
+Requires-Python: >=3.10
+Description-Content-Type: text/markdown
+Requires-Dist: numpy<3,>=1.26
+Requires-Dist: matplotlib<4,>=3.8
+
+# TrailSignal RF Test Bench
+
+TrailSignal is a route-based RF experiment bench built to work alongside the Driving projects:
+
+- app: [driving-mvp-app](../driving-mvp-app)
+- API: [driving-mvp-api](../driving-mvp-api)
+
+## Why I built this
+
+Using radios and GPS in search and rescue made me interested in why reception changes outdoors. I already had a route-recording app, so I built a Python tool to replay signal conditions and compare detection methods.
+
+This repository is an educational RF measurement simulation project. It is not a counter-UAS product, does not identify signal ownership/intent, and does not provide transmission/countermeasure functions.
+
+## What this project does
+
+1. Exports a route/run contract (`trailsignal.route-export.v1`) from the existing Driving API.
+2. Replays a synthetic RF encounter over the route:
+   - weak beacon,
+   - temporary fade region,
+   - stronger nearby-frequency interferer,
+   - optional receiver-unavailable interval.
+3. Generates synthetic complex I/Q frame observations.
+4. Compares two detector configurations on the same observations:
+   - `energy-fast` (faster, noisier),
+   - `tone-smooth` (smoother, typically fewer false alarms).
+5. Produces:
+   - offline HTML report,
+   - machine-readable JSON metrics/provenance.
+
+## Route export contract
+
+Schema: `trailsignal.route-export.v1`
+
+Contract fields include:
+
+- run/trail context (`id`, `trail_id`, `duration_s`, etc.),
+- ordered point sequence (`latitude`, `longitude`, `speed_mps`, `timestamp_s`),
+- timing provenance (`timing_mode`: observed vs estimated),
+- explicit assumptions carried into analysis output.
+
+If API route points have no per-point timestamps, TrailSignal estimates timing from run duration with uniform spacing and records that assumption in the report.
+
+## Installation
+
+```bash
+cd C:\Users\jaket\driving-signal
+python -m venv .venv
+.venv\Scripts\activate
+pip install -e . pytest
+```
+
+## Commands
+
+### 1) Clean-install synthetic demo (no private data, no hardware)
+
+```bash
+trailsignal run-synthetic-demo --output-dir artifacts\synthetic-demo
+```
+
+Outputs:
+
+- `artifacts\synthetic-demo\report.html`
+- `artifacts\synthetic-demo\results.json`
+- `artifacts\synthetic-demo\route_export.json`
+
+### 2) Export from existing Driving API
+
+```bash
+trailsignal export-from-api --api-base http://localhost:3000 --output artifacts\route_export.json
+```
+
+Optional:
+
+- `--route-id <id>` to pin a specific run,
+- `--trail-id <id>` to filter latest run by trail,
+- `--timing-mode force_estimated` to force modeled timing.
+
+### 3) Analyze a real API export
+
+```bash
+trailsignal analyze-export --input artifacts\route_export.json --output-dir artifacts\analysis
+```
+
+### 4) Export + analyze in one command
+
+```bash
+trailsignal analyze-api --api-base http://localhost:3000 --output-dir artifacts\analysis
+```
+
+## Scientific assumptions and boundaries
+
+- Baseband frequency offsets are relative to a center-frequency metadata field (not absolute spectrum occupancy claims).
+- Amplitude/power units are relative simulation units.
+- Propagation/fading/interference are modeled assumptions and are reported as such.
+- Detector outputs come only from observations, never from ground-truth labels.
+- `receiver_available=false` frames are excluded from detection/miss/false-alarm denominators and reported separately.
+- Randomness is seeded (`ScenarioConfig.random_seed`) for reproducibility.
+
+## Report content
+
+The HTML report links RF findings back to route and time with:
+
+- route and beacon context,
+- state timeline (beacon/interferer/availability/detections),
+- quantitative detector tradeoff table,
+- representative spectral snapshots,
+- assumptions, provenance, and limitations.
+
+## RF concepts this bench demonstrates
+
+- complex baseband I/Q frame generation,
+- FFT-based energy detection,
+- simple matched-tone correlation detection,
+- first-detection latency, miss rate, and false-alarm rate under shared observations,
+- careful treatment of unavailable data versus active-but-missed signal.
+
+## Verification
+
+Run:
+
+```bash
+pytest -q
+```
+
+This includes:
+
+- reproducibility checks,
+- detector-behavior checks,
+- schema round-trip checks,
+- CLI/report smoke test.
+
+## Future measurement path
+
+The analysis boundary is observation-driven: future adapters can ingest measured receiver observations (from supported instruments or capture workflows) without replacing evaluation/reporting logic. This repository does **not** claim a working hardware adapter yet.
+
+## AI assistance
+
+This codebase was developed with AI assistance and then validated through deterministic tests and reproducible runs in this workspace.
+

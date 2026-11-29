@@ -1,0 +1,177 @@
+from __future__ import annotations
+
+from dataclasses import asdict
+from datetime import datetime, timezone
+import base64
+import io
+import json
+from pathlib import Path
+
+import matplotlib.pyplot as plt
+import numpy as np
+
+from .evaluate import Evaluation
+from .io import write_json
+from .scenario import Scenario, scenario_metadata
+from .signalgen import Observation
+
+
+def _fig_to_base64(fig: plt.Figure) -> str:
+    buf = io.BytesIO()
+    fig.tight_layout()
+    fig.savefig(buf, format="png", dpi=140)
+    plt.close(fig)
+    return base64.b64encode(buf.getvalue()).decode("ascii")
+
+
+def _route_plot(scenario: Scenario, evaluations: list[Evaluation]) -> str:
+    lats = [f.latitude for f in scenario.frames]
+    lons = [f.longitude for f in scenario.frames]
+    fig, ax = plt.subplots(figsize=(8, 5))
+    ax.plot(lons, lats, color="black", linewidth=1.5, label="Route")
+    ax.scatter([scenario.beacon_longitude], [scenario.beacon_latitude], c="red", marker="x", s=80, label="Beacon")
+    for ev in evaluations:
+        frame_map = {row["frame_index"]: row for row in ev.per_frame}
+        tp_lons = [scenario.frames[i].longitude for i, row in frame_map.items() if row["outcome"] == "tp"]
+        tp_lats = [scenario.frames[i].latitude for i, row in frame_map.items() if row["outcome"] == "tp"]
+        fn_lons = [scenario.frames[i].longitude for i, row in frame_map.items() if row["outcome"] == "fn"]
+        fn_lats = [scenario.frames[i].latitude for i, row in frame_map.items() if row["outcome"] == "fn"]
+        if tp_lons:
+            ax.scatter(tp_lons, tp_lats, s=12, alpha=0.65, label=f"{ev.name} TP")
+        if fn_lons:
+            ax.scatter(fn_lons, fn_lats, s=20, marker="s", alpha=0.8, label=f"{ev.name} Miss")
+    ax.set_xlabel("Longitude")
+    ax.set_ylabel("Latitude")
+    ax.set_title("Route context with beacon and detection outcomes")
+    ax.grid(True, alpha=0.2)
+    ax.legend(loc="best", fontsize=8)
+    return _fig_to_base64(fig)
+
+
+def _timeline_plot(observations: list[Observation], evaluations: list[Evaluation]) -> str:
+    t = np.array([o.timestamp_s for o in observations], dtype=np.float64)
+    fig, ax = plt.subplots(figsize=(10, 4.8))
+    ax.plot(t, [1.0 if o.beacon_active else 0.0 for o in observations], label="Beacon active", linewidth=1.5)
+    ax.plot(t, [1.0 if o.interferer_active else 0.0 for o in observations], label="Interferer active", linewidth=1.2)
+    ax.plot(t, [1.0 if o.receiver_available else 0.0 for o in observations], label="Receiver available", linewidth=1.2)
+    for ev in evaluations:
+        det = [1.0 if r["detected"] and r["receiver_available"] else 0.0 for r in ev.per_frame]
+        ax.plot(t, det, linestyle="--", linewidth=1.0, label=f"{ev.name} detect")
+    ax.set_ylim(-0.1, 1.2)
+    ax.set_xlabel("Time (s)")
+    ax.set_ylabel("State")
+    ax.set_title("Encounter timeline")
+    ax.grid(True, alpha=0.2)
+    ax.legend(loc="best", fontsize=8)
+    return _fig_to_base64(fig)
+
+
+def _spectrum_plot(observations: list[Observation], idx: int, sample_rate_hz: float) -> str:
+    obs = observations[idx]
+    spec = np.fft.fftshift(np.fft.fft(obs.iq))
+    freq = np.fft.fftshift(np.fft.fftfreq(obs.iq.size, d=1.0 / sample_rate_hz))
+    mag = 20 * np.log10(np.maximum(np.abs(spec), 1e-12))
+    fig, ax = plt.subplots(figsize=(9, 3.5))
+    ax.plot(freq, mag, linewidth=1.0)
+    ax.set_xlabel("Baseband frequency (Hz)")
+    ax.set_ylabel("Magnitude (dB rel)")
+    ax.set_title(f"Representative spectrum at frame {idx} (t={obs.timestamp_s:.1f}s)")
+    ax.grid(True, alpha=0.2)
+    return _fig_to_base64(fig)
+
+
+def _metrics_table(evaluations: list[Evaluation]) -> str:
+    rows = []
+    keys = [
+        "detection_rate",
+        "miss_rate",
+        "false_alarm_rate",
+        "first_detection_latency_s",
+        "available_frames",
+        "unavailable_frames",
+    ]
+    for ev in evaluations:
+        cells = [f"<td>{ev.name}</td>"]
+        for key in keys:
+            val = ev.metrics.get(key)
+            if val is None:
+                cells.append("<td>undefined</td>")
+            elif key.endswith("_frames"):
+                cells.append(f"<td>{int(val)}</td>")
+            else:
+                cells.append(f"<td>{val:.4f}</td>")
+        rows.append("<tr>" + "".join(cells) + "</tr>")
+    header = "".join(f"<th>{h}</th>" for h in ["Detector"] + keys)
+    return f"<table><thead><tr>{header}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
+
+
+def write_report(
+    output_dir: str | Path,
+    scenario: Scenario,
+    observations: list[Observation],
+    evaluations: list[Evaluation],
+    detector_configs: dict[str, dict],
+) -> tuple[Path, Path]:
+    out = Path(output_dir)
+    out.mkdir(parents=True, exist_ok=True)
+
+    route_img = _route_plot(scenario, evaluations)
+    timeline_img = _timeline_plot(observations, evaluations)
+    spectrum_a = _spectrum_plot(observations, idx=max(0, len(observations) // 4), sample_rate_hz=scenario.config.sample_rate_hz)
+    spectrum_b = _spectrum_plot(observations, idx=max(0, (len(observations) * 3) // 4), sample_rate_hz=scenario.config.sample_rate_hz)
+
+    results = {
+        "generated_at": datetime.now(timezone.utc).isoformat(),
+        "route_export": scenario.route_export.to_dict(),
+        "scenario": scenario_metadata(scenario),
+        "detector_configs": detector_configs,
+        "metrics": {ev.name: ev.metrics for ev in evaluations},
+        "assumptions": scenario.assumptions,
+    }
+    json_path = write_json(results, out / "results.json")
+
+    metrics_table = _metrics_table(evaluations)
+    assumptions = "".join(f"<li>{a}</li>" for a in scenario.assumptions)
+    limitations = [
+        "This is a simulation; it does not identify emitters or classify drone sources.",
+        "Modeled amplitudes are relative and not calibrated field-strength measurements.",
+        "Route geometry alone cannot recover real obstruction, multipath, or antenna effects.",
+    ]
+    limitation_html = "".join(f"<li>{x}</li>" for x in limitations)
+
+    html = f"""<!doctype html>
+<html><head><meta charset="utf-8"/>
+<title>TrailSignal Report</title>
+<style>
+body{{font-family:Segoe UI,Arial,sans-serif;margin:24px;line-height:1.45;max-width:1100px}}
+img{{max-width:100%;border:1px solid #ddd;border-radius:8px}}
+table{{border-collapse:collapse;width:100%}}
+th,td{{border:1px solid #ccc;padding:6px 8px;text-align:left}}
+th{{background:#f7f7f7}}
+code{{background:#f3f3f3;padding:1px 4px;border-radius:4px}}
+.note{{background:#fff7e6;border-left:4px solid #faad14;padding:10px 12px}}
+</style></head><body>
+<h1>TrailSignal RF Test Bench Report</h1>
+<p class="note"><strong>Simulation notice:</strong> This report is generated from synthetic baseband I/Q observations replayed along a recorded route.</p>
+<h2>Route and encounter context</h2>
+<p>Run ID: <code>{scenario.route_export.run.get("id")}</code> &nbsp; Trail: <code>{scenario.route_export.trail.get("name")}</code></p>
+<img src="data:image/png;base64,{route_img}" alt="Route plot"/>
+<h2>Timeline and detections</h2>
+<img src="data:image/png;base64,{timeline_img}" alt="Timeline plot"/>
+<h2>Detector comparison</h2>
+{metrics_table}
+<h2>Spectral evidence snapshots</h2>
+<img src="data:image/png;base64,{spectrum_a}" alt="Spectrum A"/>
+<br/><br/>
+<img src="data:image/png;base64,{spectrum_b}" alt="Spectrum B"/>
+<h2>Assumptions and provenance</h2>
+<ul>{assumptions}</ul>
+<p>Machine-readable outputs: <code>{json_path.name}</code></p>
+<h2>Limitations</h2>
+<ul>{limitation_html}</ul>
+</body></html>"""
+
+    html_path = out / "report.html"
+    html_path.write_text(html, encoding="utf-8")
+    return html_path, json_path
+

@@ -1,0 +1,2 @@
+[console_scripts]
+trailsignal = trailsignal.cli:main

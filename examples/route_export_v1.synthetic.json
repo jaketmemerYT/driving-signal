@@ -1,0 +1,130 @@
+{
+  "schema_version": "trailsignal.route-export.v1",
+  "exported_at": "2026-11-29T00:46:12.698890+00:00",
+  "source": {
+    "kind": "synthetic-demo"
+  },
+  "run": {
+    "id": "synthetic-run-001",
+    "trail_id": "synthetic-trail-001",
+    "vehicle_id": "synthetic-vehicle",
+    "group_id": "synthetic-group",
+    "user_id": "synthetic-user",
+    "duration_s": 11.0
+  },
+  "trail": {
+    "id": "synthetic-trail-001",
+    "name": "Synthetic Ridge Loop",
+    "difficulty": "intermediate",
+    "start_coords": {
+      "latitude": 45.4113,
+      "longitude": -122.82329999999999
+    },
+    "end_coords": {
+      "latitude": 45.420964701402156,
+      "longitude": -122.81295364362086
+    }
+  },
+  "points": [
+    {
+      "index": 0,
+      "latitude": 45.4113,
+      "longitude": -122.82329999999999,
+      "speed_mps": 8.0,
+      "timestamp_s": 0.0,
+      "source_timestamp": null
+    },
+    {
+      "index": 1,
+      "latitude": 45.41283165898648,
+      "longitude": -122.82227448126754,
+      "speed_mps": 10.16256326982239,
+      "timestamp_s": 1.0,
+      "source_timestamp": null
+    },
+    {
+      "index": 2,
+      "latitude": 45.41418263820529,
+      "longitude": -122.82137119145402,
+      "speed_mps": 11.638527981418074,
+      "timestamp_s": 2.0,
+      "source_timestamp": null
+    },
+    {
+      "index": 3,
+      "latitude": 45.415224694207986,
+      "longitude": -122.82056559357585,
+      "speed_mps": 11.959285767523731,
+      "timestamp_s": 3.0,
+      "source_timestamp": null
+    },
+    {
+      "index": 4,
+      "latitude": 45.415919238279386,
+      "longitude": -122.81982037442809,
+      "speed_mps": 11.022998297417033,
+      "timestamp_s": 4.0,
+      "source_timestamp": null
+    },
+    {
+      "index": 5,
+      "latitude": 45.416328535534255,
+      "longitude": -122.81909032443214,
+      "speed_mps": 9.12693022736572,
+      "timestamp_s": 5.0,
+      "source_timestamp": null
+    },
+    {
+      "index": 6,
+      "latitude": 45.4165976345297,
+      "longitude": -122.81832825017685,
+      "speed_mps": 6.873069772634283,
+      "timestamp_s": 6.0,
+      "source_timestamp": null
+    },
+    {
+      "index": 7,
+      "latitude": 45.41691227172486,
+      "longitude": -122.81749114640668,
+      "speed_mps": 4.977001702582967,
+      "timestamp_s": 7.0,
+      "source_timestamp": null
+    },
+    {
+      "index": 8,
+      "latitude": 45.41744496762444,
+      "longitude": -122.81654582027986,
+      "speed_mps": 4.040714232476269,
+      "timestamp_s": 8.0,
+      "source_timestamp": null
+    },
+    {
+      "index": 9,
+      "latitude": 45.418304958415355,
+      "longitude": -122.81547323235193,
+      "speed_mps": 4.361472018581927,
+      "timestamp_s": 9.0,
+      "source_timestamp": null
+    },
+    {
+      "index": 10,
+      "latitude": 45.41950649378092,
+      "longitude": -122.81427098656809,
+      "speed_mps": 5.837436730177608,
+      "timestamp_s": 10.0,
+      "source_timestamp": null
+    },
+    {
+      "index": 11,
+      "latitude": 45.420964701402156,
+      "longitude": -122.81295364362086,
+      "speed_mps": 7.999999999999999,
+      "timestamp_s": 11.0,
+      "source_timestamp": null
+    }
+  ],
+  "timing_mode": "synthetic",
+  "assumptions": [
+    "Synthetic demo route generated for repeatable clean-install validation."
+  ]
+}
