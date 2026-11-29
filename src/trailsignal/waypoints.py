@@ -37,13 +37,32 @@ def signal_score_from_point(point: RoutePoint) -> float:
     return max(0.0, min(1.0, score))
 
 
+def _route_distance_m(points: list[RoutePoint]) -> float:
+    if len(points) < 2:
+        return 0.0
+    total = 0.0
+    for i in range(1, len(points)):
+        total += haversine_m(points[i - 1].latitude, points[i - 1].longitude, points[i].latitude, points[i].longitude)
+    return total
+
+
+def adaptive_spacing_ft(points: list[RoutePoint]) -> float:
+    dist_m = _route_distance_m(points)
+    if dist_m <= 0:
+        return 500.0
+    target_waypoints = max(4, min(18, round(dist_m / 450.0)))
+    spacing_m = max(90.0, min(450.0, dist_m / float(target_waypoints)))
+    return spacing_m / FT_TO_M
+
+
 def build_adaptive_waypoint_clusters(
     points: list[RoutePoint],
-    min_spacing_ft: float = 500.0,
+    min_spacing_ft: float | None = None,
     strong_threshold: float = 0.55,
     min_samples_per_cluster: int = 2,
 ) -> list[WaypointCluster]:
-    min_spacing_m = float(min_spacing_ft) * FT_TO_M
+    resolved_spacing_ft = adaptive_spacing_ft(points) if min_spacing_ft is None else float(min_spacing_ft)
+    min_spacing_m = resolved_spacing_ft * FT_TO_M
     strong_points = [p for p in points if signal_score_from_point(p) >= strong_threshold]
     if not strong_points:
         return []
@@ -132,5 +151,5 @@ def summarize_waypoint_coverage(
         "missedIds": missed_ids,
         "reachRadiusM": float(reach_radius_m),
         "minSignalScore": float(min_signal_score),
-        "minSpacingFt": 500.0,
+        "minSpacingFt": adaptive_spacing_ft(points),
     }

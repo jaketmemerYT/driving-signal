@@ -39,7 +39,7 @@ flowchart TD
 4. Compares two detector configurations on the same observations:
    - `energy-fast` (faster, noisier),
    - `tone-smooth` (smoother, typically fewer false alarms).
-5. Builds adaptive waypoint clusters from strong route samples (default 500 ft spacing heuristic) and computes waypoint coverage.
+5. Builds adaptive waypoint clusters from strong route samples using route-distance-aware spacing and computes waypoint coverage.
 6. Produces:
    - offline HTML report,
    - machine-readable JSON metrics/provenance,
