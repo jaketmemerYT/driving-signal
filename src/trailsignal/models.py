@@ -14,6 +14,8 @@ class RoutePoint:
     longitude: float
     speed_mps: float | None
     timestamp_s: float | None
+    gps_accuracy_m: float | None = None
+    signal_score: float | None = None
     source_timestamp: str | None = None
 
 
@@ -42,6 +44,8 @@ class RouteExport:
                     "longitude": p.longitude,
                     "speed_mps": p.speed_mps,
                     "timestamp_s": p.timestamp_s,
+                    "gps_accuracy_m": p.gps_accuracy_m,
+                    "signal_score": p.signal_score,
                     "source_timestamp": p.source_timestamp,
                 }
                 for p in self.points
@@ -63,6 +67,8 @@ class RouteExport:
                 longitude=float(p["longitude"]),
                 speed_mps=None if p.get("speed_mps") is None else float(p["speed_mps"]),
                 timestamp_s=None if p.get("timestamp_s") is None else float(p["timestamp_s"]),
+                gps_accuracy_m=None if p.get("gps_accuracy_m") is None else float(p["gps_accuracy_m"]),
+                signal_score=None if p.get("signal_score") is None else float(p["signal_score"]),
                 source_timestamp=p.get("source_timestamp"),
             )
             for p in value.get("points", [])
@@ -77,4 +83,3 @@ class RouteExport:
             timing_mode=str(value.get("timing_mode", "unknown")),
             assumptions=list(value.get("assumptions", [])),
         )
-

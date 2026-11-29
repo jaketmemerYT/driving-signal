@@ -10,6 +10,7 @@ from .models import RouteExport
 from .report import write_report
 from .scenario import ScenarioConfig, build_scenario
 from .signalgen import generate_observations
+from .waypoints import build_adaptive_waypoint_clusters, summarize_waypoint_coverage
 
 
 def run_analysis(
@@ -36,7 +37,14 @@ def run_analysis(
             detect_tone_matched(observations, scenario.config, **detector_configs["tone-smooth"]),
         ),
     ]
-    certification = summarize_certification(evaluations, preferred_detector="tone-smooth")
+    waypoint_clusters = build_adaptive_waypoint_clusters(route_export.points, min_spacing_ft=500.0)
+    waypoint_summary = summarize_waypoint_coverage(route_export.points, waypoint_clusters)
+    certification = summarize_certification(
+        evaluations,
+        preferred_detector="tone-smooth",
+        waypoint_summary=waypoint_summary,
+        strict_waypoints=True,
+    )
 
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -48,6 +56,7 @@ def run_analysis(
         evaluations=evaluations,
         detector_configs=detector_configs,
         certification=certification,
+        waypoint_summary=waypoint_summary,
     )
     return {
         "report_path": report_path,
@@ -55,4 +64,5 @@ def run_analysis(
         "route_export_path": export_path,
         "metrics": {ev.name: ev.metrics for ev in evaluations},
         "certification": certification,
+        "waypoint_summary": waypoint_summary,
     }

@@ -112,6 +112,7 @@ def write_report(
     evaluations: list[Evaluation],
     detector_configs: dict[str, dict],
     certification: dict[str, object],
+    waypoint_summary: dict[str, object],
 ) -> tuple[Path, Path]:
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -128,6 +129,7 @@ def write_report(
         "detector_configs": detector_configs,
         "metrics": {ev.name: ev.metrics for ev in evaluations},
         "certification": certification,
+        "waypoint_summary": waypoint_summary,
         "assumptions": scenario.assumptions,
     }
     json_path = write_json(results, out / "results.json")
@@ -170,6 +172,11 @@ code{{background:#f3f3f3;padding:1px 4px;border-radius:4px}}
 </p>
 <p>Criteria: <code>{certification.get("criteriaVersion")}</code></p>
 <p>{certification.get("notes")}</p>
+<p>
+  Waypoint coverage: <code>{waypoint_summary.get("reachedWaypoints")}</code> /
+  <code>{waypoint_summary.get("totalWaypoints")}</code>
+  ({'n/a' if waypoint_summary.get("coverageRate") is None else f"{float(waypoint_summary.get('coverageRate')) * 100:.1f}%"})
+</p>
 <h2>Spectral evidence snapshots</h2>
 <img src="data:image/png;base64,{spectrum_a}" alt="Spectrum A"/>
 <br/><br/>

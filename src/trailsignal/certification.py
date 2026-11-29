@@ -16,6 +16,8 @@ def _metric_value(metrics: dict[str, float | None], key: str) -> float | None:
 def summarize_certification(
     evaluations: list[Evaluation],
     preferred_detector: str = "tone-smooth",
+    waypoint_summary: dict[str, object] | None = None,
+    strict_waypoints: bool = True,
 ) -> dict[str, object]:
     if not evaluations:
         raise ValueError("No detector evaluations were provided.")
@@ -54,6 +56,22 @@ def summarize_certification(
         badge = "RF Incomplete"
         notes = "Detector did not meet baseline thresholds."
 
+    waypoint_coverage_rate = None
+    waypoint_missed = None
+    if waypoint_summary:
+        raw_coverage = waypoint_summary.get("coverageRate")
+        waypoint_coverage_rate = None if raw_coverage is None else float(raw_coverage)
+        raw_missed = waypoint_summary.get("missedWaypoints")
+        waypoint_missed = None if raw_missed is None else int(raw_missed)
+        if strict_waypoints and waypoint_missed is not None and waypoint_missed > 0:
+            status = "fail"
+            badge = "RF Incomplete"
+            notes = "Failed strict waypoint coverage requirements."
+        elif waypoint_coverage_rate is not None and waypoint_coverage_rate < 0.8 and status == "pass":
+            status = "needs_review"
+            badge = "RF Review"
+            notes = "Detector passed but waypoint coverage needs review."
+
     return {
         "status": status,
         "badge": badge,
@@ -65,5 +83,7 @@ def summarize_certification(
         "firstDetectionLatencyS": first_detection_latency_s,
         "availableFrames": None if available_frames is None else int(available_frames),
         "unavailableFrames": None if unavailable_frames is None else int(unavailable_frames),
+        "waypointCoverageRate": waypoint_coverage_rate,
+        "waypointMissed": waypoint_missed,
         "notes": notes,
     }

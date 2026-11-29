@@ -80,6 +80,7 @@ def _cmd_certify_api_route(args: argparse.Namespace) -> int:
     certification["metadata"] = {
         "source": "driving-signal",
         "routeExportSchemaVersion": route_export.schema_version,
+        "waypointSummary": result.get("waypoint_summary"),
     }
 
     published = publish_route_certification(

@@ -31,3 +31,11 @@ def test_certification_needs_review_for_baseline_metrics() -> None:
     assert summary["status"] == "needs_review"
     assert summary["badge"] == "RF Review"
 
+
+def test_certification_strict_waypoints_can_fail() -> None:
+    summary = summarize_certification(
+        [_evaluation("tone-smooth", 0.95, 0.05, 0.05)],
+        waypoint_summary={"coverageRate": 0.75, "missedWaypoints": 1},
+        strict_waypoints=True,
+    )
+    assert summary["status"] == "fail"

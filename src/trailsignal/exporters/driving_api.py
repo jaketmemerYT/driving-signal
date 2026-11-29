@@ -53,6 +53,8 @@ def _build_points(coords: list[dict], duration_s: float | None, timing_mode: str
                     longitude=float(c["longitude"]),
                     speed_mps=None if c.get("speed") is None else float(c["speed"]),
                     timestamp_s=(None if ts is None else float(ts) - base),
+                    gps_accuracy_m=None if c.get("accuracy") is None else float(c["accuracy"]),
+                    signal_score=None if c.get("signalScore") is None else float(c["signalScore"]),
                     source_timestamp=str(c.get("timestamp") or c.get("time") or c.get("recordedAt") or c.get("recorded_at")),
                 )
             )
@@ -77,6 +79,8 @@ def _build_points(coords: list[dict], duration_s: float | None, timing_mode: str
                 longitude=float(c["longitude"]),
                 speed_mps=None if c.get("speed") is None else float(c["speed"]),
                 timestamp_s=i * step,
+                gps_accuracy_m=None if c.get("accuracy") is None else float(c["accuracy"]),
+                signal_score=None if c.get("signalScore") is None else float(c["signalScore"]),
                 source_timestamp=None,
             )
         )
@@ -149,4 +153,3 @@ def export_route_from_api(options: ApiExportOptions) -> RouteExport:
         timing_mode=mode,
         assumptions=assumptions,
     )
-

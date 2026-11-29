@@ -39,7 +39,8 @@ flowchart TD
 4. Compares two detector configurations on the same observations:
    - `energy-fast` (faster, noisier),
    - `tone-smooth` (smoother, typically fewer false alarms).
-5. Produces:
+5. Builds adaptive waypoint clusters from strong route samples (default 500 ft spacing heuristic) and computes waypoint coverage.
+6. Produces:
    - offline HTML report,
    - machine-readable JSON metrics/provenance,
    - route certification summary for app/API badge rendering.
@@ -112,6 +113,8 @@ python -m trailsignal certify-api-route --api-base http://localhost:3000 --token
 ```
 
 This command posts detector-derived certification metadata to `POST /api/routes/:routeId/certification`, which the app later displays as a route badge and summary.
+
+When route points include `accuracy` or `signalScore` samples from the app tracker, TrailSignal includes waypoint coverage outcomes in strict certification decisions.
 
 ## Scientific assumptions and boundaries
 
