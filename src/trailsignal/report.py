@@ -135,7 +135,7 @@ def write_report(
     metrics_table = _metrics_table(evaluations)
     assumptions = "".join(f"<li>{a}</li>" for a in scenario.assumptions)
     limitations = [
-        "This is a simulation; it does not identify emitters or classify drone sources.",
+        "This is a simulation; it does not identify emitters or classify source ownership/intent.",
         "Modeled amplitudes are relative and not calibrated field-strength measurements.",
         "Route geometry alone cannot recover real obstruction, multipath, or antenna effects.",
     ]

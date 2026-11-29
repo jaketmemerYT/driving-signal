@@ -9,7 +9,7 @@ TrailSignal is a route-based RF experiment bench built to work alongside the Dri
 
 Using radios and GPS in search and rescue made me interested in why reception changes outdoors. I already had a route-recording app, so I built a Python tool to replay signal conditions and compare detection methods.
 
-This repository is an educational RF measurement simulation project. It is not a counter-UAS product, does not identify signal ownership/intent, and does not provide transmission/countermeasure functions.
+This repository is an educational RF measurement simulation project focused on route-based detector evaluation for driving scenarios. It does not identify signal ownership/intent and does not provide transmission or intervention functions.
 
 ## End-to-end workflow
 
