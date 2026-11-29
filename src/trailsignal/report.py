@@ -111,6 +111,7 @@ def write_report(
     observations: list[Observation],
     evaluations: list[Evaluation],
     detector_configs: dict[str, dict],
+    certification: dict[str, object],
 ) -> tuple[Path, Path]:
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -126,6 +127,7 @@ def write_report(
         "scenario": scenario_metadata(scenario),
         "detector_configs": detector_configs,
         "metrics": {ev.name: ev.metrics for ev in evaluations},
+        "certification": certification,
         "assumptions": scenario.assumptions,
     }
     json_path = write_json(results, out / "results.json")
@@ -160,6 +162,14 @@ code{{background:#f3f3f3;padding:1px 4px;border-radius:4px}}
 <img src="data:image/png;base64,{timeline_img}" alt="Timeline plot"/>
 <h2>Detector comparison</h2>
 {metrics_table}
+<h2>Route certification outcome</h2>
+<p>
+  Status: <code>{certification.get("status")}</code> &nbsp;
+  Badge: <code>{certification.get("badge")}</code> &nbsp;
+  Detector: <code>{certification.get("detector")}</code>
+</p>
+<p>Criteria: <code>{certification.get("criteriaVersion")}</code></p>
+<p>{certification.get("notes")}</p>
 <h2>Spectral evidence snapshots</h2>
 <img src="data:image/png;base64,{spectrum_a}" alt="Spectrum A"/>
 <br/><br/>
@@ -174,4 +184,3 @@ code{{background:#f3f3f3;padding:1px 4px;border-radius:4px}}
     html_path = out / "report.html"
     html_path.write_text(html, encoding="utf-8")
     return html_path, json_path
-

@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from dataclasses import asdict
 from pathlib import Path
 
+from .certification import summarize_certification
 from .detectors import detect_energy, detect_tone_matched
 from .evaluate import Evaluation, evaluate_detector
 from .io import write_route_export
@@ -36,6 +36,7 @@ def run_analysis(
             detect_tone_matched(observations, scenario.config, **detector_configs["tone-smooth"]),
         ),
     ]
+    certification = summarize_certification(evaluations, preferred_detector="tone-smooth")
 
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -46,10 +47,12 @@ def run_analysis(
         observations=observations,
         evaluations=evaluations,
         detector_configs=detector_configs,
+        certification=certification,
     )
     return {
         "report_path": report_path,
         "results_path": results_path,
         "route_export_path": export_path,
         "metrics": {ev.name: ev.metrics for ev in evaluations},
+        "certification": certification,
     }

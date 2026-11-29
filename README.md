@@ -22,6 +22,9 @@ flowchart TD
   Analyze --> IQ["Synthetic baseband I/Q frames"]
   IQ --> Compare["energy-fast vs tone-smooth detectors"]
   Compare --> Report["Offline HTML report + JSON metrics"]
+  Compare --> Cert["Certification summary<br/>pass/needs_review/fail"]
+  Cert --> Publish["trailsignal certify-api-route"]
+  Publish --> API
 ```
 
 ## What this project does
@@ -38,7 +41,8 @@ flowchart TD
    - `tone-smooth` (smoother, typically fewer false alarms).
 5. Produces:
    - offline HTML report,
-   - machine-readable JSON metrics/provenance.
+   - machine-readable JSON metrics/provenance,
+   - route certification summary for app/API badge rendering.
 
 ## Route export contract
 
@@ -100,6 +104,14 @@ python -m trailsignal analyze-export --input artifacts\route_export.json --outpu
 ```bash
 python -m trailsignal analyze-api --api-base http://localhost:3000 --output-dir artifacts\analysis
 ```
+
+### 5) Export + analyze + publish certification to API
+
+```bash
+python -m trailsignal certify-api-route --api-base http://localhost:3000 --token <auth_token> --output-dir artifacts\certification
+```
+
+This command posts detector-derived certification metadata to `POST /api/routes/:routeId/certification`, which the app later displays as a route badge and summary.
 
 ## Scientific assumptions and boundaries
 
