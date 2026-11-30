@@ -27,6 +27,16 @@ flowchart TD
   Publish --> API
 ```
 
+## Runtime integration modes
+
+TrailSignal supports both operator-driven and app-driven invocation models:
+
+1. **Manual operator run (today):** execute CLI commands against a selected route id and publish certification.
+2. **Async API worker (recommended):** `driving-mvp-api` queues route analysis jobs; a worker invokes TrailSignal and writes report + certification metadata back to the API.
+3. **Auto-on-run-complete (optional):** API can enqueue analysis immediately after route completion (`TRAILSIGNAL_AUTO_QUEUE=true`).
+
+In all modes, app surfaces badges/metrics by reading API endpoints; the app does not run Python locally.
+
 ## What this project does
 
 1. Exports a route/run contract (`trailsignal.route-export.v1`) from the existing Driving API.
@@ -134,6 +144,19 @@ The HTML report links RF findings back to route and time with:
 - quantitative detector tradeoff table,
 - representative spectral snapshots,
 - assumptions, provenance, and limitations.
+
+## Evaluation protocol and criteria
+
+Current certification framing balances detection quality with route-operational realism:
+
+- **Detection quality:** `detectionRate`, `falseAlarmRate`, `missRate`
+- **Response speed:** `firstDetectionLatencyS`
+- **Data quality accounting:** `availableFrames` vs `unavailableFrames`
+- **Route conformance overlays:** waypoint coverage summary + drift status (stored separately in API)
+
+Decision bands (`pass`, `needs_review`, `fail`) are encoded in `src/trailsignal/certification.py` and can be tuned while preserving report provenance and assumptions.
+
+For simulation templates and parameter sets (urban canyon, suburban commuter, rural sparse signal), see [docs/SIMULATION_TEMPLATES.md](./docs/SIMULATION_TEMPLATES.md).
 
 ## RF concepts this bench demonstrates
 
