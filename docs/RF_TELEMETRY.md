@@ -26,6 +26,44 @@ Optional; absent for v1 exports and clients that do not instrument RF.
 `beacons` on the export lists the sites (`id`, `latitude`, `longitude`, `kind`), taken from the API's
 `/api/routes/:id/signal-analysis` `waypointSummary.perWaypoint` when available.
 
+## Reading RF telemetry from the Driving API
+
+`export-from-api` / `analyze-api` / `certify-api-route` read three API resources for a run and merge them into the route export:
+
+| API resource | Becomes |
+| --- | --- |
+| `GET /api/routes/:id/rf-telemetry?effective=1` (relational `routeRfSamples`; measured beats simulated per GPS sample) | per-point `rf` block incl. `cellular_rssi_dbm`, `snr_db`, and **`rf_source`** (`simulated`/`measured`) |
+| `GET /api/routes/:id/checkpoints` (default 10 per run) | `checkpoints` + an "RF by checkpoint leg" report table |
+| `GET /api/routes/:id/signal-analysis` | `beacons` |
+
+The table is authoritative over any `rf` block embedded in the route's coords, and every resource is optional (older APIs degrade gracefully). Provenance is carried end to end: `rf_summary.provenance.label` is `simulated`, `measured`, `mixed` or `device`, the report states it, and certification records it as `rfDataSource`. Beacon RSSI from a `simulated` row is marked `modeled`, from a `measured` row `measured`.
+
+Real excerpt from `analyze-api` on a legacy run backfilled with simulated RF (732 samples):
+
+```jsonc
+// route_export.json: points[100]
+{ "index": 100, "gps_accuracy_m": 3.2,
+  "rf": { "is_connected": true, "network_type": "cellular", "cellular_generation": "4g",
+          "link_latency_ms": 118.0, "link_score": 0.78,
+          "cellular_rssi_dbm": -83.9, "snr_db": 18.7,
+          "beacon_id": "wp_1", "beacon_distance_m": 4794.9, "beacon_rssi_dbm": -106.2,
+          "beacon_rssi_source": "modeled", "rf_source": "simulated" } }
+
+// results.json: rf_summary
+{ "provenance": { "label": "simulated", "sampleCounts": { "simulated": 732 } },
+  "link": { "availability": 0.939, "latencyP95Ms": 233.0, "cellularRssiMinDbm": -118.0,
+            "cellularRssiMeanDbm": -94.7, "snrMeanDb": 10.6, "handoffs": 72 },
+  "checkpoints": [ { "seq": 3, "label": "CP 3", "samples": 72, "sources": ["simulated"],
+                     "minCellularRssiDbm": -117.8, "meanLatencyMs": 207.0,
+                     "bestBeaconRssiDbm": -104.6, "disconnectedSamples": 3 } ],
+  "health": { "score": 83, "label": "Strong" } }
+
+// results.json: route_export.assumptions (last)
+"RF telemetry for 732 GPS samples was read from the API RF table (sources: simulated); simulated rows are synthetic, not field measurements."
+```
+
+To analyze real hardware data, POST samples with `source: "measured"` and an `instrumentId` to `/api/routes/:id/rf-telemetry`; the next TrailSignal run picks them up automatically and the provenance flips to `measured` (or `mixed`).
+
 ## Measurement criteria
 
 - **Link availability**: share of link samples that are connected with a non-zero link score.

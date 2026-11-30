@@ -56,6 +56,16 @@ def test_export_route_from_api_builds_contract(monkeypatch) -> None:
             return _FakeResponse(routes)
         if str(url).endswith("/api/trailheads/t1"):
             return _FakeResponse(trail)
+        if str(url).endswith("/api/routes/r1/rf-telemetry?effective=1"):
+            return _FakeResponse(
+                {
+                    "samples": [
+                        {"sampleIndex": 0, "source": "measured", "cellularRssiDbm": -71.0, "snrDb": 20.0, "beaconRssiDbm": -60.0}
+                    ]
+                }
+            )
+        if str(url).endswith("/api/routes/r1/checkpoints"):
+            return _FakeResponse({"checkpoints": [{"seq": 1, "label": "Finish", "kind": "auto", "sampleIndex": 0, "latitude": 45.1, "longitude": -122.1}]})
         if str(url).endswith("/api/routes/r1/signal-analysis"):
             return _FakeResponse(
                 {
@@ -76,7 +86,12 @@ def test_export_route_from_api_builds_contract(monkeypatch) -> None:
     assert payload["schema_version"] == "trailsignal.route-export.v2"
     assert payload["beacons"][0]["kind"] == "planned-physical"
     assert payload["points"][0]["rf"]["network_type"] == "wifi"
-    assert payload["points"][0]["rf"]["beacon_rssi_dbm"] == -61.5
+    assert payload["points"][0]["rf"]["beacon_rssi_dbm"] == -60.0  # RF table overrides embedded rf
+    assert payload["points"][0]["rf"]["rf_source"] == "measured"
+    assert payload["points"][0]["rf"]["beacon_rssi_source"] == "measured"
+    assert payload["points"][0]["rf"]["cellular_rssi_dbm"] == -71.0
+    assert payload["checkpoints"][0]["label"] == "Finish"
+    assert any("RF table" in a for a in payload["assumptions"])
     assert payload["run"]["id"] == "r1"
     assert payload["trail"]["name"] == "Trail One"
     assert len(payload["points"]) == 1

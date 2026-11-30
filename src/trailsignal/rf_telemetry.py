@@ -109,11 +109,56 @@ def _path_loss_fit(points: list[RoutePoint]) -> dict[str, object] | None:
     }
 
 
+def _provenance(points: list[RoutePoint]) -> dict[str, object]:
+    counts: dict[str, int] = {}
+    for p in points:
+        if p.has_rf:
+            key = p.rf_source or "device"  # no table provenance: came from the recording device itself
+            counts[key] = counts.get(key, 0) + 1
+    if set(counts) == {"measured"}:
+        label = "measured"
+    elif "measured" in counts:
+        label = "mixed"
+    elif set(counts) <= {"simulated"}:
+        label = "simulated"
+    else:
+        label = "device" if set(counts) == {"device"} else "mixed"
+    return {"label": label, "sampleCounts": counts}
+
+
+def _checkpoint_rollup(points: list[RoutePoint], checkpoints: list[dict[str, object]]) -> list[dict[str, object]]:
+    rows: list[dict[str, object]] = []
+    prev = -1
+    for cp in sorted(checkpoints, key=lambda c: int(c.get("sampleIndex") or 0)):
+        idx = int(cp.get("sampleIndex") or 0)
+        leg = [p for p in points if prev < p.index <= idx and p.has_rf]
+        rssi = [p.cellular_rssi_dbm for p in leg if p.cellular_rssi_dbm is not None]
+        lat = [p.link_latency_ms for p in leg if p.link_latency_ms is not None]
+        beacon = [p.beacon_rssi_dbm for p in leg if p.beacon_rssi_dbm is not None]
+        rows.append(
+            {
+                "seq": cp.get("seq"),
+                "label": cp.get("label"),
+                "kind": cp.get("kind"),
+                "sampleIndex": idx,
+                "samples": len(leg),
+                "sources": sorted({p.rf_source or "device" for p in leg}),
+                "minCellularRssiDbm": _round(min(rssi) if rssi else None),
+                "meanLatencyMs": _round(_mean(lat), 0),
+                "bestBeaconRssiDbm": _round(max(beacon) if beacon else None),
+                "disconnectedSamples": sum(1 for p in leg if p.is_connected is False),
+            }
+        )
+        prev = idx
+    return rows
+
+
 def summarize_rf_telemetry(
     points: list[RoutePoint],
     beacons: list[dict[str, object]] | None = None,
     min_link_score: float = MIN_USABLE_LINK_SCORE,
     sensitivity_dbm: float = RECEIVER_SENSITIVITY_DBM,
+    checkpoints: list[dict[str, object]] | None = None,
 ) -> dict[str, object] | None:
     """Returns the RF rollup for a route, or ``None`` when the export has no RF telemetry at all."""
     if not has_rf_telemetry(points):
@@ -122,6 +167,8 @@ def summarize_rf_telemetry(
     out: dict[str, object] = {
         "schema": RF_SUMMARY_SCHEMA,
         "sampleCount": sum(1 for p in points if p.has_rf),
+        "provenance": _provenance(points),
+        "checkpoints": _checkpoint_rollup(points, checkpoints or []),
         "receiverSensitivityDbm": sensitivity_dbm,
         "gps": None,
         "link": None,
@@ -150,7 +197,12 @@ def summarize_rf_telemetry(
             for a, b in zip(link_pts, link_pts[1:])
             if (a.cellular_generation or a.network_type) != (b.cellular_generation or b.network_type)
         )
+        cell = [p.cellular_rssi_dbm for p in link_pts if p.cellular_rssi_dbm is not None]
+        snr = [p.snr_db for p in link_pts if p.snr_db is not None]
         out["link"] = {
+            "cellularRssiMinDbm": _round(min(cell) if cell else None),
+            "cellularRssiMeanDbm": _round(_mean(cell)),
+            "snrMeanDb": _round(_mean(snr)),
             "sampleCount": len(link_pts),
             "availability": _round(connected / len(link_pts), 3),
             "meanLinkScore": _round(_mean([p.link_score for p in link_pts if p.link_score is not None]), 3),
@@ -237,4 +289,4 @@ def rf_health(summary: dict[str, object]) -> dict[str, object] | None:
 
 
 def summarize_export(route_export: RouteExport) -> dict[str, object] | None:
-    return summarize_rf_telemetry(route_export.points, route_export.beacons)
+    return summarize_rf_telemetry(route_export.points, route_export.beacons, checkpoints=route_export.checkpoints)

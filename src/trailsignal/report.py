@@ -152,6 +152,14 @@ def _rf_section(points: list[RoutePoint], summary: dict[str, object] | None) -> 
     beacon = summary.get("beacon") or {}
     parts = [
         "<h2>Observed RF telemetry</h2>",
+        f"<p>Data source: <strong>{(summary.get('provenance') or {}).get('label', 'unknown')}</strong> "
+        f"{(summary.get('provenance') or {}).get('sampleCounts', {})}"
+        + (
+            " &mdash; <em>simulated values are synthetic, not field measurements.</em>"
+            if (summary.get("provenance") or {}).get("label") in {"simulated", "mixed"}
+            else ""
+        )
+        + "</p>",
         f"<p>RF health: <code>{health.get('score', 'n/a')}</code> ({health.get('label', 'n/a')}) &nbsp; "
         f"Samples: <code>{summary.get('sampleCount')}</code></p>",
         "<ul>",
@@ -189,6 +197,19 @@ def _rf_section(points: list[RoutePoint], summary: dict[str, object] | None) -> 
             "<h3>Beacon placement viability</h3><table><thead><tr><th>Beacon</th><th>Kind</th>"
             "<th>Closest (m)</th><th>Peak RSSI (dBm)</th><th>Margin (dB)</th><th>Placement OK</th></tr></thead>"
             f"<tbody>{rows}</tbody></table>"
+        )
+    cps = summary.get("checkpoints") or []
+    if cps:
+        cp_rows = "".join(
+            f"<tr><td>{c['label']}</td><td>{c['samples']}</td><td>{'+'.join(c['sources']) or 'n/a'}</td>"
+            f"<td>{c['minCellularRssiDbm']}</td><td>{c['meanLatencyMs']}</td><td>{c['bestBeaconRssiDbm']}</td>"
+            f"<td>{c['disconnectedSamples']}</td></tr>"
+            for c in cps
+        )
+        parts.append(
+            "<h3>RF by checkpoint leg</h3><table><thead><tr><th>Checkpoint</th><th>Samples</th><th>Source</th>"
+            "<th>Worst RSSI (dBm)</th><th>Mean latency (ms)</th><th>Best beacon (dBm)</th><th>Disconnected</th></tr></thead>"
+            f"<tbody>{cp_rows}</tbody></table>"
         )
     return "".join(parts)
 

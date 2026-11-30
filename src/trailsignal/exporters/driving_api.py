@@ -51,7 +51,41 @@ _RF_CAMEL_TO_SNAKE = {
     "beaconBearingDeg": "beacon_bearing_deg",
     "beaconRssiDbm": "beacon_rssi_dbm",
     "beaconRssiSource": "beacon_rssi_source",
+    "cellularRssiDbm": "cellular_rssi_dbm",
+    "snrDb": "snr_db",
+    "source": "rf_source",
 }
+
+
+def _overlay_rf_table(points: list[RoutePoint], samples: list[dict]) -> int:
+    """Applies rows of the API `routeRfSamples` table (effective view: measured beats simulated) onto points.
+
+    The table is authoritative over the per-fix `rf` block embedded in coords. Alignment is by GPS sample index.
+    """
+    applied = 0
+    for row in samples:
+        idx = row.get("sampleIndex")
+        if not isinstance(idx, int) or idx < 0 or idx >= len(points):
+            continue
+        kwargs = rf_kwargs_from_dict(
+            {snake: row[camel] for camel, snake in _RF_CAMEL_TO_SNAKE.items() if row.get(camel) is not None}
+        )
+        point = points[idx]
+        for attr, value in kwargs.items():
+            setattr(point, attr, value)
+        if row.get("gpsAccuracyM") is not None and point.gps_accuracy_m is None:
+            point.gps_accuracy_m = float(row["gpsAccuracyM"])
+        if row.get("beaconRssiDbm") is not None:
+            point.beacon_rssi_source = "measured" if row.get("source") == "measured" else "modeled"
+        applied += 1
+    return applied
+
+
+def _fetch_optional(url: str) -> dict | list | None:
+    try:
+        return _fetch_json(url)
+    except Exception:  # older API without the endpoint, or transient failure: RF table is optional
+        return None
 
 
 def _rf_from_coord(c: dict) -> dict:
@@ -170,6 +204,20 @@ def export_route_from_api(options: ApiExportOptions) -> RouteExport:
 
     points, mode, assumptions = _build_points(coords, duration_s, options.timing_mode)
 
+    rf_table = _fetch_optional(f"{base}/api/routes/{route.get('id')}/rf-telemetry?effective=1")
+    rf_rows = rf_table.get("samples", []) if isinstance(rf_table, dict) else []
+    applied = _overlay_rf_table(points, rf_rows)
+    if applied:
+        kinds = sorted({str(r.get("source")) for r in rf_rows if r.get("source")})
+        assumptions.append(
+            f"RF telemetry for {applied} GPS samples was read from the API RF table (sources: {', '.join(kinds)}); "
+            "simulated rows are synthetic, not field measurements."
+        )
+    cp_raw = _fetch_optional(f"{base}/api/routes/{route.get('id')}/checkpoints")
+    checkpoints = [
+        {k: c.get(k) for k in ("seq", "kind", "label", "note", "sampleIndex", "latitude", "longitude", "distanceM", "elapsedS")}
+        for c in (cp_raw.get("checkpoints", []) if isinstance(cp_raw, dict) else [])
+    ]
     return RouteExport(
         schema_version=SCHEMA_VERSION,
         exported_at=datetime.now(timezone.utc).isoformat(),
@@ -203,4 +251,5 @@ def export_route_from_api(options: ApiExportOptions) -> RouteExport:
         timing_mode=mode,
         assumptions=assumptions,
         beacons=_beacons_from_signal_analysis(base, route.get("id")),
+        checkpoints=checkpoints,
     )

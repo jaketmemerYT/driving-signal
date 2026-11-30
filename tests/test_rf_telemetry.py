@@ -58,3 +58,17 @@ def test_rf_only_downgrades_pass() -> None:
     healthy = {"link": {"availability": 0.99, "latencyP95Ms": 200}, "beacon": {"minMarginDb": 20}}
     assert summarize_certification([_good_eval()], rf_summary=healthy)["status"] == "pass"
     assert summarize_certification([_good_eval()])["criteriaVersion"] == "trailsignal.cert.v1"
+
+
+def test_provenance_and_checkpoint_rollup() -> None:
+    export = synthetic_route_export()
+    summary = summarize_rf_telemetry(export.points, export.beacons, checkpoints=export.checkpoints)
+    assert summary["provenance"]["label"] == "simulated"
+    assert len(summary["checkpoints"]) == 10
+    assert summary["checkpoints"][-1]["label"] == "Finish"
+    assert summary["link"]["cellularRssiMinDbm"] <= -110
+
+    export.points[5].rf_source = "measured"
+    mixed = summarize_rf_telemetry(export.points, export.beacons)
+    assert mixed["provenance"]["label"] == "mixed"
+    assert summarize_certification([_good_eval()], rf_summary=mixed)["rfDataSource"] == "mixed"

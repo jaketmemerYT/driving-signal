@@ -115,6 +115,7 @@ def summarize_certification(
         "waypointCoverageRate": waypoint_coverage_rate,
         "waypointMissed": waypoint_missed,
         "rfAvailability": rf_availability,
+        "rfDataSource": ((rf_summary or {}).get("provenance") or {}).get("label") if rf_summary else None,
         "rfLatencyP95Ms": rf_latency_p95,
         "rfMinBeaconMarginDb": rf_min_margin,
         "notes": notes,

@@ -23,6 +23,9 @@ RF_FIELD_KEYS: dict[str, str] = {
     "beacon_bearing_deg": "beacon_bearing_deg",
     "beacon_rssi_dbm": "beacon_rssi_dbm",
     "beacon_rssi_source": "beacon_rssi_source",
+    "cellular_rssi_dbm": "cellular_rssi_dbm",
+    "snr_db": "snr_db",
+    "rf_source": "rf_source",
 }
 
 
@@ -51,6 +54,9 @@ class RoutePoint:
     beacon_bearing_deg: float | None = None
     beacon_rssi_dbm: float | None = None
     beacon_rssi_source: str | None = None
+    cellular_rssi_dbm: float | None = None
+    snr_db: float | None = None
+    rf_source: str | None = None  # "simulated" | "measured": row-level provenance from the API RF table
 
     def rf_dict(self) -> dict[str, Any]:
         return {
@@ -78,7 +84,7 @@ def rf_kwargs_from_dict(rf: dict[str, Any] | None) -> dict[str, Any]:
         value = rf[key]
         if attr in {"is_connected", "mocked_location"}:
             out[attr] = bool(value)
-        elif attr in {"network_type", "cellular_generation", "beacon_id", "beacon_kind", "beacon_rssi_source"}:
+        elif attr in {"network_type", "cellular_generation", "beacon_id", "beacon_kind", "beacon_rssi_source", "rf_source"}:
             out[attr] = str(value)
         else:
             out[attr] = float(value)
@@ -97,6 +103,8 @@ class RouteExport:
     assumptions: list[str] = field(default_factory=list)
     # Beacon sites: [{id, latitude, longitude, kind, tx_power_dbm, frequency_mhz}]
     beacons: list[dict[str, Any]] = field(default_factory=list)
+    # API checkpoints: [{seq, label, kind, sampleIndex, latitude, longitude, distanceM, elapsedS}]
+    checkpoints: list[dict[str, Any]] = field(default_factory=list)
 
     def to_dict(self) -> dict[str, Any]:
         points: list[dict[str, Any]] = []
@@ -121,6 +129,7 @@ class RouteExport:
             "run": self.run,
             "trail": self.trail,
             "beacons": self.beacons,
+            "checkpoints": self.checkpoints,
             "points": points,
             "timing_mode": self.timing_mode,
             "assumptions": self.assumptions,
@@ -156,4 +165,5 @@ class RouteExport:
             timing_mode=str(value.get("timing_mode", "unknown")),
             assumptions=list(value.get("assumptions", [])),
             beacons=[dict(b) for b in value.get("beacons", [])],
+            checkpoints=[dict(c) for c in value.get("checkpoints", [])],
         )

@@ -42,10 +42,26 @@ def synthetic_route_export(num_points: int = 140) -> RouteExport:
                 beacon_distance_m=dist_m,
                 beacon_rssi_dbm=rssi,
                 beacon_rssi_source="modeled",
+                cellular_rssi_dbm=-112.0 if in_dead_zone else -80.0 - 6.0 * abs(math.sin(5.0 * x)),
+                snr_db=2.0 if in_dead_zone else 18.0,
+                rf_source="simulated",
             )
         )
+    checkpoint_idx = [min(num_points - 1, round((k + 1) * (num_points - 1) / 10)) for k in range(10)]
+    checkpoints = [
+        {
+            "seq": k + 1,
+            "kind": "auto",
+            "label": "Finish" if k == 9 else f"CP {k + 1}",
+            "sampleIndex": i,
+            "latitude": points[i].latitude,
+            "longitude": points[i].longitude,
+        }
+        for k, i in enumerate(checkpoint_idx)
+    ]
     return RouteExport(
         schema_version=SCHEMA_VERSION,
+        checkpoints=checkpoints,
         beacons=[
             {"id": "wp_1", "latitude": beacon_lat, "longitude": beacon_lon, "kind": "planned-physical"}
         ],

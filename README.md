@@ -63,7 +63,7 @@ Contract fields include:
 
 - run/trail context (`id`, `trail_id`, `duration_s`, etc.),
 - ordered point sequence (`latitude`, `longitude`, `speed_mps`, `timestamp_s`),
-- optional per-point observed RF telemetry (`rf`: link/network, latency, beacon distance and RSSI) and a `beacons` list; see [docs/RF_TELEMETRY.md](docs/RF_TELEMETRY.md),
+- optional per-point observed RF telemetry (`rf`: link/network, latency, beacon distance and RSSI, `rf_source` simulated/measured), a `beacons` list and run `checkpoints`, read from the API's RF table; see [docs/RF_TELEMETRY.md](docs/RF_TELEMETRY.md) for the contract and a real excerpt,
 - timing provenance (`timing_mode`: observed vs estimated),
 - explicit assumptions carried into analysis output.
 
