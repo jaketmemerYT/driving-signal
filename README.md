@@ -2,8 +2,8 @@
 
 TrailSignal is a route-based RF experiment bench built to work alongside the Driving projects:
 
-- app: [driving-mvp-app](../driving-mvp-app)
-- API: [driving-mvp-api](../driving-mvp-api)
+- App: [driving-mvp-app](https://github.com/jaketmemerYT/driving-mvp-app)
+- API: [driving-mvp-api](https://github.com/jaketmemerYT/driving-mvp-api)
 
 ## Why I built this
 
