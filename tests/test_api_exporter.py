@@ -24,7 +24,14 @@ def test_export_route_from_api_builds_contract(monkeypatch) -> None:
         {
             "id": "r1",
             "trailId": "t1",
-            "coords": [{"latitude": 45.1, "longitude": -122.1, "speed": 8.0}],
+            "coords": [
+                {
+                    "latitude": 45.1,
+                    "longitude": -122.1,
+                    "speed": 8.0,
+                    "rf": {"networkType": "wifi", "beaconRssiDbm": -61.5, "beaconId": "wp_1"},
+                }
+            ],
             "duration": 10.0,
             "distance": 1200.0,
             "avgSpeed": 8.0,
@@ -49,6 +56,16 @@ def test_export_route_from_api_builds_contract(monkeypatch) -> None:
             return _FakeResponse(routes)
         if str(url).endswith("/api/trailheads/t1"):
             return _FakeResponse(trail)
+        if str(url).endswith("/api/routes/r1/signal-analysis"):
+            return _FakeResponse(
+                {
+                    "waypointSummary": {
+                        "perWaypoint": [
+                            {"id": "wp_1", "latitude": 45.15, "longitude": -122.15, "beaconKind": "planned-physical"}
+                        ]
+                    }
+                }
+            )
         raise AssertionError(f"Unexpected URL: {url}")
 
     monkeypatch.setattr(driving_api, "urlopen", fake_urlopen)
@@ -56,7 +73,10 @@ def test_export_route_from_api_builds_contract(monkeypatch) -> None:
         driving_api.ApiExportOptions(api_base="http://localhost:3000", route_id="r1")
     )
     payload = result.to_dict()
-    assert payload["schema_version"] == "trailsignal.route-export.v1"
+    assert payload["schema_version"] == "trailsignal.route-export.v2"
+    assert payload["beacons"][0]["kind"] == "planned-physical"
+    assert payload["points"][0]["rf"]["network_type"] == "wifi"
+    assert payload["points"][0]["rf"]["beacon_rssi_dbm"] == -61.5
     assert payload["run"]["id"] == "r1"
     assert payload["trail"]["name"] == "Trail One"
     assert len(payload["points"]) == 1

@@ -6,7 +6,7 @@ import json
 from urllib.parse import urlencode
 from urllib.request import urlopen
 
-from ..models import RouteExport, RoutePoint, SCHEMA_VERSION
+from ..models import RouteExport, RoutePoint, SCHEMA_VERSION, rf_kwargs_from_dict
 
 
 @dataclass(slots=True)
@@ -36,6 +36,54 @@ def _extract_route_timestamp(point: dict) -> float | None:
     return None
 
 
+_RF_CAMEL_TO_SNAKE = {
+    "isConnected": "is_connected",
+    "networkType": "network_type",
+    "cellularGeneration": "cellular_generation",
+    "linkLatencyMs": "link_latency_ms",
+    "linkScore": "link_score",
+    "altitudeAccuracyM": "altitude_accuracy_m",
+    "headingDeg": "heading_deg",
+    "mockedLocation": "mocked_location",
+    "beaconId": "beacon_id",
+    "beaconKind": "beacon_kind",
+    "beaconDistanceM": "beacon_distance_m",
+    "beaconBearingDeg": "beacon_bearing_deg",
+    "beaconRssiDbm": "beacon_rssi_dbm",
+    "beaconRssiSource": "beacon_rssi_source",
+}
+
+
+def _rf_from_coord(c: dict) -> dict:
+    """Reads the app's camelCase per-fix `rf` block into RoutePoint keyword arguments."""
+    rf = c.get("rf")
+    if not isinstance(rf, dict):
+        return {}
+    return rf_kwargs_from_dict({snake: rf[camel] for camel, snake in _RF_CAMEL_TO_SNAKE.items() if camel in rf})
+
+
+def _beacons_from_signal_analysis(base: str, route_id: object) -> list[dict]:
+    if route_id is None:
+        return []
+    try:
+        analysis = _fetch_json(f"{base}/api/routes/{route_id}/signal-analysis")
+    except Exception:  # not analyzed yet (404) or transient failure: beacons are optional context
+        return []
+    if not isinstance(analysis, dict):
+        return []
+    per_wp = (analysis.get("waypointSummary") or {}).get("perWaypoint") or []
+    return [
+        {
+            "id": str(wp["id"]),
+            "latitude": wp.get("latitude"),
+            "longitude": wp.get("longitude"),
+            "kind": wp.get("beaconKind") or "virtual",
+        }
+        for wp in per_wp
+        if isinstance(wp, dict) and wp.get("id") is not None
+    ]
+
+
 def _build_points(coords: list[dict], duration_s: float | None, timing_mode: str) -> tuple[list[RoutePoint], str, list[str]]:
     assumptions: list[str] = []
     observed_count = sum(1 for c in coords if _extract_route_timestamp(c) is not None)
@@ -56,6 +104,7 @@ def _build_points(coords: list[dict], duration_s: float | None, timing_mode: str
                     gps_accuracy_m=None if c.get("accuracy") is None else float(c["accuracy"]),
                     signal_score=None if c.get("signalScore") is None else float(c["signalScore"]),
                     source_timestamp=str(c.get("timestamp") or c.get("time") or c.get("recordedAt") or c.get("recorded_at")),
+                    **_rf_from_coord(c),
                 )
             )
         return points, "observed", assumptions
@@ -82,6 +131,7 @@ def _build_points(coords: list[dict], duration_s: float | None, timing_mode: str
                 gps_accuracy_m=None if c.get("accuracy") is None else float(c["accuracy"]),
                 signal_score=None if c.get("signalScore") is None else float(c["signalScore"]),
                 source_timestamp=None,
+                **_rf_from_coord(c),
             )
         )
     return points, "estimated", assumptions
@@ -152,4 +202,5 @@ def export_route_from_api(options: ApiExportOptions) -> RouteExport:
         points=points,
         timing_mode=mode,
         assumptions=assumptions,
+        beacons=_beacons_from_signal_analysis(base, route.get("id")),
     )

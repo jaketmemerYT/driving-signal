@@ -57,12 +57,13 @@ In all modes, app surfaces badges/metrics by reading API endpoints; the app does
 
 ## Route export contract
 
-Schema: `trailsignal.route-export.v1`
+Schema: `trailsignal.route-export.v2` (v1 exports are still accepted)
 
 Contract fields include:
 
 - run/trail context (`id`, `trail_id`, `duration_s`, etc.),
 - ordered point sequence (`latitude`, `longitude`, `speed_mps`, `timestamp_s`),
+- optional per-point observed RF telemetry (`rf`: link/network, latency, beacon distance and RSSI) and a `beacons` list; see [docs/RF_TELEMETRY.md](docs/RF_TELEMETRY.md),
 - timing provenance (`timing_mode`: observed vs estimated),
 - explicit assumptions carried into analysis output.
 

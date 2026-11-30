@@ -12,6 +12,7 @@ import numpy as np
 
 from .evaluate import Evaluation
 from .io import write_json
+from .models import RoutePoint
 from .scenario import Scenario, scenario_metadata
 from .signalgen import Observation
 
@@ -105,6 +106,93 @@ def _metrics_table(evaluations: list[Evaluation]) -> str:
     return f"<table><thead><tr>{header}</tr></thead><tbody>{''.join(rows)}</tbody></table>"
 
 
+def _rf_plot(points: list[RoutePoint], summary: dict[str, object]) -> str:
+    t = [p.timestamp_s if p.timestamp_s is not None else float(p.index) for p in points]
+    fig, axes = plt.subplots(3, 1, figsize=(9, 7), sharex=True)
+
+    acc = [(ti, p.gps_accuracy_m) for ti, p in zip(t, points) if p.gps_accuracy_m is not None]
+    if acc:
+        axes[0].plot([a for a, _ in acc], [b for _, b in acc], color="#1677ff")
+    axes[0].set_ylabel("GPS accuracy (m)")
+    axes[0].grid(alpha=0.3)
+
+    lat = [(ti, p.link_latency_ms) for ti, p in zip(t, points) if p.link_latency_ms is not None]
+    if lat:
+        axes[1].plot([a for a, _ in lat], [b for _, b in lat], color="#13a8a8")
+    link = summary.get("link")
+    if isinstance(link, dict):
+        for zone in link.get("deadZones", []):
+            a = next((ti for ti, p in zip(t, points) if p.index == zone["startIndex"]), None)
+            b = next((ti for ti, p in zip(t, points) if p.index == zone["endIndex"]), None)
+            if a is not None and b is not None:
+                axes[1].axvspan(a, b, color="#ff4d4f", alpha=0.25)
+    axes[1].set_ylabel("Link latency (ms)")
+    axes[1].grid(alpha=0.3)
+
+    rssi = [(ti, p.beacon_rssi_dbm) for ti, p in zip(t, points) if p.beacon_rssi_dbm is not None]
+    if rssi:
+        axes[2].plot([a for a, _ in rssi], [b for _, b in rssi], color="#fa8c16", label="Beacon RSSI")
+        axes[2].axhline(float(summary.get("receiverSensitivityDbm", -100.0)), color="#cf1322", linestyle="--", label="Sensitivity")
+        axes[2].legend(loc="lower right")
+    axes[2].set_ylabel("Beacon RSSI (dBm)")
+    axes[2].set_xlabel("Time (s)")
+    axes[2].grid(alpha=0.3)
+    return _fig_to_base64(fig)
+
+
+def _rf_section(points: list[RoutePoint], summary: dict[str, object] | None) -> str:
+    if not summary:
+        return (
+            "<h2>Observed RF telemetry</h2>"
+            "<p>No device RF telemetry was attached to this run (older client or non-instrumented export).</p>"
+        )
+    health = summary.get("health") or {}
+    gps = summary.get("gps") or {}
+    link = summary.get("link") or {}
+    beacon = summary.get("beacon") or {}
+    parts = [
+        "<h2>Observed RF telemetry</h2>",
+        f"<p>RF health: <code>{health.get('score', 'n/a')}</code> ({health.get('label', 'n/a')}) &nbsp; "
+        f"Samples: <code>{summary.get('sampleCount')}</code></p>",
+        "<ul>",
+    ]
+    if gps:
+        parts.append(
+            f"<li>GPS accuracy mean/p95/worst: {gps.get('meanAccuracyM')} / {gps.get('p95AccuracyM')} / "
+            f"{gps.get('worstAccuracyM')} m; mocked-location samples: {gps.get('mockedSamples')}</li>"
+        )
+    if link:
+        parts.append(
+            f"<li>Link availability {float(link.get('availability') or 0) * 100:.1f}%, latency mean/p95 "
+            f"{link.get('latencyMeanMs')} / {link.get('latencyP95Ms')} ms, handoffs {link.get('handoffs')}, "
+            f"technology mix {link.get('technologyMix')}, dead zones {len(link.get('deadZones', []))}</li>"
+        )
+    if beacon:
+        fit = beacon.get("pathLossFit")
+        fit_txt = (
+            f"; fitted path-loss exponent {fit['pathLossExponent']} (R² {fit['rSquared']}, {fit['source']})" if fit else ""
+        )
+        parts.append(
+            f"<li>Beacon RSSI source <strong>{beacon.get('source')}</strong>: min/mean/max "
+            f"{beacon.get('minRssiDbm')} / {beacon.get('meanRssiDbm')} / {beacon.get('maxRssiDbm')} dBm; "
+            f"min margin over sensitivity {beacon.get('minMarginDb')} dB{fit_txt}</li>"
+        )
+    parts.append("</ul>")
+    parts.append(f'<img src="data:image/png;base64,{_rf_plot(points, summary)}" alt="Observed RF telemetry"/>')
+    if beacon and beacon.get("perBeacon"):
+        rows = "".join(
+            f"<tr><td>{b['id']}</td><td>{b['kind']}</td><td>{b['closestApproachM']}</td><td>{b['peakRssiDbm']}</td>"
+            f"<td>{b['peakMarginDb']}</td><td>{'yes' if b['placementOk'] else 'NO - move/boost'}</td></tr>"
+            for b in beacon["perBeacon"]
+        )
+        parts.append(
+            "<h3>Beacon placement viability</h3><table><thead><tr><th>Beacon</th><th>Kind</th>"
+            "<th>Closest (m)</th><th>Peak RSSI (dBm)</th><th>Margin (dB)</th><th>Placement OK</th></tr></thead>"
+            f"<tbody>{rows}</tbody></table>"
+        )
+    return "".join(parts)
+
+
 def write_report(
     output_dir: str | Path,
     scenario: Scenario,
@@ -113,10 +201,12 @@ def write_report(
     detector_configs: dict[str, dict],
     certification: dict[str, object],
     waypoint_summary: dict[str, object],
+    rf_summary: dict[str, object] | None = None,
 ) -> tuple[Path, Path]:
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
 
+    rf_html = _rf_section(scenario.route_export.points, rf_summary)
     route_img = _route_plot(scenario, evaluations)
     timeline_img = _timeline_plot(observations, evaluations)
     spectrum_a = _spectrum_plot(observations, idx=max(0, len(observations) // 4), sample_rate_hz=scenario.config.sample_rate_hz)
@@ -130,6 +220,7 @@ def write_report(
         "metrics": {ev.name: ev.metrics for ev in evaluations},
         "certification": certification,
         "waypoint_summary": waypoint_summary,
+        "rf_summary": rf_summary,
         "assumptions": scenario.assumptions,
     }
     json_path = write_json(results, out / "results.json")
@@ -140,6 +231,7 @@ def write_report(
         "This is a simulation; it does not identify emitters or classify source ownership/intent.",
         "Modeled amplitudes are relative and not calibrated field-strength measurements.",
         "Route geometry alone cannot recover real obstruction, multipath, or antenna effects.",
+        "Beacon RSSI marked 'modeled' is a log-distance estimate from geometry, not a receiver measurement.",
     ]
     limitation_html = "".join(f"<li>{x}</li>" for x in limitations)
 
@@ -177,6 +269,7 @@ code{{background:#f3f3f3;padding:1px 4px;border-radius:4px}}
   <code>{waypoint_summary.get("totalWaypoints")}</code>
   ({'n/a' if waypoint_summary.get("coverageRate") is None else f"{float(waypoint_summary.get('coverageRate')) * 100:.1f}%"})
 </p>
+{rf_html}
 <h2>Spectral evidence snapshots</h2>
 <img src="data:image/png;base64,{spectrum_a}" alt="Spectrum A"/>
 <br/><br/>

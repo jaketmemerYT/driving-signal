@@ -4,6 +4,10 @@ from .evaluate import Evaluation
 
 
 CRITERIA_VERSION = "trailsignal.cert.v1"
+CRITERIA_VERSION_RF = "trailsignal.cert.v2"
+RF_MIN_AVAILABILITY = 0.80
+RF_MAX_P95_LATENCY_MS = 1500.0
+RF_MIN_BEACON_MARGIN_DB = 6.0
 
 
 def _metric_value(metrics: dict[str, float | None], key: str) -> float | None:
@@ -18,6 +22,7 @@ def summarize_certification(
     preferred_detector: str = "tone-smooth",
     waypoint_summary: dict[str, object] | None = None,
     strict_waypoints: bool = True,
+    rf_summary: dict[str, object] | None = None,
 ) -> dict[str, object]:
     if not evaluations:
         raise ValueError("No detector evaluations were provided.")
@@ -72,11 +77,35 @@ def summarize_certification(
             badge = "RF Review"
             notes = "Detector passed but waypoint coverage needs review."
 
+    rf_availability = None
+    rf_latency_p95 = None
+    rf_min_margin = None
+    if rf_summary:
+        link = rf_summary.get("link") if isinstance(rf_summary.get("link"), dict) else None
+        beacon = rf_summary.get("beacon") if isinstance(rf_summary.get("beacon"), dict) else None
+        if link:
+            rf_availability = link.get("availability")
+            rf_latency_p95 = link.get("latencyP95Ms")
+        if beacon:
+            rf_min_margin = beacon.get("minMarginDb")
+        concerns = []
+        if rf_availability is not None and float(rf_availability) < RF_MIN_AVAILABILITY:
+            concerns.append(f"link availability {float(rf_availability):.0%}")
+        if rf_latency_p95 is not None and float(rf_latency_p95) > RF_MAX_P95_LATENCY_MS:
+            concerns.append(f"p95 latency {float(rf_latency_p95):.0f} ms")
+        if rf_min_margin is not None and float(rf_min_margin) < RF_MIN_BEACON_MARGIN_DB:
+            concerns.append(f"beacon margin {float(rf_min_margin):.1f} dB")
+        # Observed RF can only downgrade a pass; it never promotes or overrides a failure.
+        if concerns and status == "pass":
+            status = "needs_review"
+            badge = "RF Review"
+            notes = "Detector passed but observed RF needs review: " + ", ".join(concerns) + "."
+
     return {
         "status": status,
         "badge": badge,
         "detector": selected.name,
-        "criteriaVersion": CRITERIA_VERSION,
+        "criteriaVersion": CRITERIA_VERSION_RF if rf_summary else CRITERIA_VERSION,
         "detectionRate": detection_rate,
         "falseAlarmRate": false_alarm_rate,
         "missRate": miss_rate,
@@ -85,5 +114,8 @@ def summarize_certification(
         "unavailableFrames": None if unavailable_frames is None else int(unavailable_frames),
         "waypointCoverageRate": waypoint_coverage_rate,
         "waypointMissed": waypoint_missed,
+        "rfAvailability": rf_availability,
+        "rfLatencyP95Ms": rf_latency_p95,
+        "rfMinBeaconMarginDb": rf_min_margin,
         "notes": notes,
     }

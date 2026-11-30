@@ -8,6 +8,7 @@ from .evaluate import Evaluation, evaluate_detector
 from .io import write_route_export
 from .models import RouteExport
 from .report import write_report
+from .rf_telemetry import summarize_export
 from .scenario import ScenarioConfig, build_scenario
 from .signalgen import generate_observations
 from .waypoints import build_adaptive_waypoint_clusters, summarize_waypoint_coverage
@@ -39,11 +40,13 @@ def run_analysis(
     ]
     waypoint_clusters = build_adaptive_waypoint_clusters(route_export.points, min_spacing_ft=500.0)
     waypoint_summary = summarize_waypoint_coverage(route_export.points, waypoint_clusters)
+    rf_summary = summarize_export(route_export)
     certification = summarize_certification(
         evaluations,
         preferred_detector="tone-smooth",
         waypoint_summary=waypoint_summary,
         strict_waypoints=True,
+        rf_summary=rf_summary,
     )
 
     out_dir = Path(output_dir)
@@ -57,6 +60,7 @@ def run_analysis(
         detector_configs=detector_configs,
         certification=certification,
         waypoint_summary=waypoint_summary,
+        rf_summary=rf_summary,
     )
     return {
         "report_path": report_path,
@@ -65,4 +69,5 @@ def run_analysis(
         "metrics": {ev.name: ev.metrics for ev in evaluations},
         "certification": certification,
         "waypoint_summary": waypoint_summary,
+        "rf_summary": rf_summary,
     }
